@@ -1,0 +1,14 @@
+# Compiled binaries and object files
+bin/
+obj/
+*.exe
+*.out
+*.o
+*.a
+
+# Code::Blocks generated files
+*.depend
+*.layout
+
+# Generated logs
+hospital_logs.txt
