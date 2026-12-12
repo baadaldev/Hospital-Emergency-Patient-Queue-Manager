@@ -1,7 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
+
+/* Portable C99 version: uses standard console input/output only. */
 
 #define MAX_P 50
 #define HASH_SZ 103
@@ -56,43 +57,45 @@ int adj[NODES][NODES] = {
     {INF, 30,  INF, 20,  12,  0  }
 };
 
-void color(int c) {
-    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), c);
-}
-
-int sevColor(int s) {
-    if (s == 3) return 12; /* red */
-    if (s == 2) return 14; /* yellow */
-    return 10;             /* green */
-}
-
 char *sevName(int s) {
     if (s == 3) return "CRITICAL";
     if (s == 2) return "URGENT";
     return "NORMAL";
 }
 
-void getText(char *buf, int len) {
+int getText(char *buf, int len) {
     int i;
     if (fgets(buf, len, stdin) == NULL) {
         buf[0] = '\0';
-        return;
+        return 0;
     }
     i = (int)strlen(buf);
-    if (i > 0 && buf[i - 1] == '\n') buf[i - 1] = '\0';
+    if (i > 0 && buf[i - 1] == '\n') {
+        buf[i - 1] = '\0';
+    } else {
+        int ch;
+        /* Discard the rest of an overlong input line. */
+        while ((ch = getchar()) != '\n' && ch != EOF) {
+            /* No action needed. */
+        }
+    }
+    return 1;
 }
 
 int getInt(int min, int max) {
     char line[64];
     int val;
     while (1) {
-        getText(line, sizeof(line));
+        if (!getText(line, sizeof(line))) {
+            printf("\nInput ended. Exiting program.\n");
+            exit(EXIT_SUCCESS);
+        }
         if (sscanf(line, "%d", &val) == 1 && val >= min && val <= max) {
             return val;
         }
-        color(12);
+        
         printf("  Invalid input! Enter (%d - %d): ", min, max);
-        color(7);
+        
     }
 }
 
@@ -246,9 +249,9 @@ void showPath(int parent[NODES], int target) {
 void admitPatient(void) {
     char name[40];
     int age, sev, mins, id;
-    color(11);
+    
     printf("\n--- ADMIT NEW PATIENT ---\n");
-    color(7);
+    
     if (hSize >= MAX_P) {
         printf("  Queue is full!\n");
         return;
@@ -264,17 +267,17 @@ void admitPatient(void) {
     mins = getInt(5, 120);
 
     id = addPatientRecord(name, age, sev, mins);
-    color(10);
+    
     printf("\n  Patient #%d (%s) admitted! Score: %d\n", id, name, calcScore(sev, age, 0));
-    color(7);
+    
 }
 
 void treatNext(void) {
     int dist[NODES], parent[NODES], i, target = -1, bestD = INF;
     Patient top;
-    color(11);
+    
     printf("\n--- TREAT NEXT PATIENT ---\n");
-    color(7);
+    
     if (hSize == 0) {
         printf("  No patients waiting.\n");
         return;
@@ -296,9 +299,9 @@ void treatNext(void) {
         }
     }
     if (target == -1) {
-        color(12);
+        
         printf("  All rooms are busy! Advance time (Option 7) to free rooms.\n");
-        color(7);
+        
         return;
     }
 
@@ -317,11 +320,11 @@ void treatNext(void) {
     roomTimer[target] = (top.mins + 19) / 20;
     treatedCnt++;
 
-    color(10);
+    
     printf("  Treating #%d %s (Age %d) | ", top.id, top.name, top.age);
-    color(sevColor(top.sev));
+    
     printf("%s", sevName(top.sev));
-    color(7);
+    
     printf(" | Score: %d\n", top.score);
     printf("  Assigned Room : %s (%d meters)\n  Route         : ", rooms[target], dist[target]);
     showPath(parent, target);
@@ -331,9 +334,9 @@ void treatNext(void) {
 void viewQueue(void) {
     Patient tmp[MAX_P], top;
     int i, n = hSize, rank = 1, l, r, b;
-    color(11);
+    
     printf("\n--- LIVE WAITING QUEUE ---\n");
-    color(7);
+    
     if (hSize == 0) {
         printf("  Queue is empty.\n");
         return;
@@ -358,9 +361,9 @@ void viewQueue(void) {
             } else break;
         }
         printf("  | #%2d  | %-4d | %-16.16s | %3d | ", rank++, top.id, top.name, top.age);
-        color(sevColor(top.sev));
+        
         printf("%-8s", sevName(top.sev));
-        color(7);
+        
         printf(" | %5d | %3dt | %3dm |\n", top.score, top.wait, top.mins);
     }
     printf("  +------+------+------------------+-----+----------+-------+------+------+\n");
@@ -369,31 +372,31 @@ void viewQueue(void) {
 void searchPatient(void) {
     int id, pos;
     char *st;
-    color(11);
+    
     printf("\n--- SEARCH PATIENT ---\n");
-    color(7);
+    
     printf("  Enter Patient ID: ");
     id = getInt(100, 99999);
     pos = findInHash(id);
     if (pos == -1) {
-        color(12);
+        
         printf("  Patient #%d not found.\n", id);
-        color(7);
+        
         return;
     }
     st = (htable[pos].status == 1) ? "Waiting" : (htable[pos].status == 2 ? "In Treatment" : "Discharged");
     printf("  ID: #%d | Name: %s (Age %d) | ", htable[pos].data.id, htable[pos].data.name, htable[pos].data.age);
-    color(sevColor(htable[pos].data.sev));
+    
     printf("%s", sevName(htable[pos].data.sev));
-    color(7);
+    
     printf(" | Score: %d | Status: %s\n", htable[pos].data.score, st);
 }
 
 void escalatePatient(void) {
     int id, pos, idx, newSev, boost, oldS, newS;
-    color(11);
+    
     printf("\n--- ESCALATE CONDITION ---\n");
-    color(7);
+    
     if (hSize == 0) {
         printf("  Queue is empty.\n");
         return;
@@ -402,9 +405,9 @@ void escalatePatient(void) {
     id = getInt(100, 99999);
     pos = findInHash(id);
     if (pos == -1 || htable[pos].status != 1) {
-        color(12);
+        
         printf("  Patient #%d is not waiting in queue.\n", id);
-        color(7);
+        
         return;
     }
     idx = htable[pos].heapIdx;
@@ -419,27 +422,28 @@ void escalatePatient(void) {
     newS = calcScore(newSev, heap[idx].age, heap[idx].wait) + boost;
     if (newS <= oldS) newS = oldS + boost + 100;
     heap[idx].score = newS;
+    saveToHash(heap[idx], 1, idx);
     heapifyUp(idx);
 
-    color(10);
+    
     printf("  Updated! Score: %d -> %d\n", oldS, newS);
-    color(7);
+    
 }
 
 void showHeapTree(void) {
     int i, l, r;
-    color(11);
+    
     printf("\n--- HEAP STRUCTURE ---\n");
-    color(7);
+    
     if (hSize == 0) {
         printf("  Heap is empty.\n");
         return;
     }
     printf("  Array: ");
     for (i = 0; i < hSize; i++) {
-        color(sevColor(heap[i].sev));
+        
         printf("[%d:#%d(%d)] ", i, heap[i].id, heap[i].score);
-        color(7);
+        
     }
     printf("\n\n  Tree Links:\n");
     for (i = 0; i < hSize; i++) {
@@ -453,9 +457,9 @@ void showHeapTree(void) {
 
 void advanceTime(void) {
     int t, i, freed = 0, pos;
-    color(11);
+    
     printf("\n--- ADVANCE TIME ---\n");
-    color(7);
+    
     printf("  Ticks to advance (1-10): ");
     t = getInt(1, 10);
     tick += t;
@@ -471,9 +475,9 @@ void advanceTime(void) {
             if (roomTimer[i] <= 0) {
                 pos = findInHash(roomPid[i]);
                 if (pos != -1) htable[pos].status = 3;
-                color(10);
+                
                 printf("  Discharged #%d from %s\n", roomPid[i], rooms[i]);
-                color(7);
+                
                 busy[i] = 0; roomPid[i] = 0; roomTimer[i] = 0;
                 freed++;
             }
@@ -485,14 +489,14 @@ void advanceTime(void) {
 
 void hospitalMap(void) {
     int i, j, s, d, dist[NODES], parent[NODES];
-    color(11);
+    
     printf("\n--- HOSPITAL MAP & ROUTES ---\n");
-    color(7);
+    
     for (i = 0; i < NODES; i++) {
         printf("  [%d] %-20s ", i, rooms[i]);
         if (!isRoom[i]) printf("(Hub)\n");
-        else if (busy[i]) { color(12); printf("[BUSY: #%d]\n", roomPid[i]); color(7); }
-        else { color(10); printf("[FREE]\n"); color(7); }
+        else if (busy[i]) {  printf("[BUSY: #%d]\n", roomPid[i]);  }
+        else {  printf("[FREE]\n");  }
     }
     printf("\n  Distances (m):\n");
     for (i = 0; i < NODES; i++) {
@@ -505,9 +509,9 @@ void hospitalMap(void) {
     printf("\n  Source (0-5): "); s = getInt(0, NODES - 1);
     printf("  Target (0-5): "); d = getInt(0, NODES - 1);
     dijkstra(s, dist, parent);
-    color(10);
+    
     printf("  Shortest Distance: %d meters\n", dist[d]);
-    color(7);
+    
     printf("  Path: "); showPath(parent, d); printf("\n");
 }
 
@@ -517,9 +521,9 @@ void optimalSchedule(void) {
     int chosen[MAX_P], j, best, gScore = 0, gTime = 0;
     Patient srt[MAX_P], sw;
 
-    color(11);
+    
     printf("\n--- OPTIMAL SHIFT SCHEDULER ---\n");
-    color(7);
+    
     if (hSize == 0) {
         printf("  Queue is empty.\n");
         return;
@@ -551,10 +555,10 @@ void optimalSchedule(void) {
         }
     }
 
-    color(10);
+    
     printf("\n  Optimal Selection (%d patients, %d/%d mins, Total Score: %d):\n",
            cnt, used, budget, dp[hSize][budget]);
-    color(7);
+    
     for (i = 0; i < hSize; i++) {
         if (chosen[i]) {
             printf("   -> #%d %-16s (%2dm, Score %d)\n",
@@ -588,21 +592,21 @@ void loadSample(void) {
     if (addPatientRecord("Baby Ayaan",    4, 3, 25) != -1) n++;
     if (addPatientRecord("Salma Begum",  72, 2, 20) != -1) n++;
     if (addPatientRecord("Tanvir Hasan", 19, 1, 10) != -1) n++;
-    color(10);
+    
     printf("\n  Loaded %d sample patients.\n", n);
-    color(7);
+    
 }
 
 void printMenu(void) {
-    color(15);
+    
     printf("\n========================================================\n");
     printf("           HOSPITAL EMERGENCY QUEUE MANAGER\n");
     printf("========================================================\n");
-    color(7);
+    
     printf("  Waiting: ");
-    color(hSize > 0 ? 14 : 10);
+    
     printf("%d", hSize);
-    color(7);
+    
     printf("  |  Treated: %d  |  Tick: %d  |  Free Rooms: %d/4\n",
            treatedCnt, tick, freeRoomsCount());
     printf("--------------------------------------------------------\n");
@@ -624,12 +628,10 @@ void printMenu(void) {
 int main(void) {
     int ch;
     while (1) {
-        system("cls");
         printMenu();
         ch = getInt(0, 10);
         if (ch == 0) break;
 
-        system("cls");
         if      (ch == 1)  admitPatient();
         else if (ch == 2)  treatNext();
         else if (ch == 3)  viewQueue();
